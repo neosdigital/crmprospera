@@ -412,3 +412,34 @@ export async function sendPersonalAreaPush(
     console.error("[push] falha ao enviar aviso da Área do Corretor", { brokerId, error: String(error) });
   }
 }
+
+/**
+ * Aviso da fila de Reativação (ver reactivation.ts), só para o corretor dono do lead. Não grava
+ * PUSH_* no audit_log (não interfere no alerta de saúde da roleta): o resultado volta para quem
+ * chamou. Nunca lança.
+ */
+export async function sendReactivationPush(
+  brokerId: string,
+  lead: { id: string; name: string },
+  ttlSeconds: number
+): Promise<string> {
+  if (!ensureConfigured()) return "not_configured";
+  try {
+    const result = await sendToBroker(
+      brokerId,
+      {
+        title: "Reativação",
+        body: `${lead.name} está na sua carteira - Faça um Remarketing`,
+        url: `/broker/reativacao?lead=${lead.id}`,
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        tag: `lead-reactivation-${lead.id}`,
+      },
+      { ttlSeconds }
+    );
+    return result.outcome;
+  } catch (error) {
+    console.error("[push] falha ao enviar aviso de reativação", { brokerId, error: String(error) });
+    return "error";
+  }
+}

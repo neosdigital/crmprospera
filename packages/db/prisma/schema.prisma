@@ -108,6 +108,12 @@ model Organization {
   personalLeadEvents    PersonalLeadEvent[]
   brokerMetaSyncLogs    BrokerMetaSyncLog[]
 
+  // Reativação (módulo isolado) — só relações, nenhuma coluna nova nesta tabela.
+  reactivationSetting      ReactivationSetting?
+  reactivationBrokerStates ReactivationBrokerState[]
+  reactivationItems        ReactivationItem[]
+  reactivationEvents       ReactivationEvent[]
+
   @@map("organizations")
 }
 
@@ -161,6 +167,11 @@ model Broker {
   brokerMetaConnections BrokerMetaConnection[]
   personalLeads         PersonalLead[]
 
+  // Reativação (módulo isolado) — só relações, nenhuma coluna nova nesta tabela.
+  reactivationState  ReactivationBrokerState?
+  reactivationItems  ReactivationItem[]
+  reactivationEvents ReactivationEvent[]
+
   @@unique([organizationId, rotationPosition])
   @@index([organizationId])
   @@map("brokers")
@@ -208,6 +219,10 @@ model Lead {
   assignments   LeadAssignment[]
   auditLogs     AuditLog[]
   noteEntries   LeadNote[]
+
+  // Reativação (módulo isolado) — só relações, nenhuma coluna nova nesta tabela.
+  reactivationItem   ReactivationItem?
+  reactivationEvents ReactivationEvent[]
 
   @@index([organizationId, status])
   @@index([organizationId, currentBrokerId])
@@ -611,4 +626,81 @@ model BrokerMetaSyncLog {
   @@index([connectionId, createdAt])
   @@index([organizationId])
   @@map("broker_meta_sync_logs")
+}
+
+// ============================================================
+// REATIVAÇÃO — avisos periódicos para o corretor retomar leads da própria carteira
+// ============================================================
+//
+// Não confundir com a coluna "Remarketing" do kanban (LeadStatus.REMARKETING +
+// leads.remarketing_notify_at), que é um lembrete agendado lead a lead. Aqui é uma fila
+// automática, ligada/desligada pelo admin. Lógica em packages/db/src/reactivation.ts.
+
+model ReactivationSetting {
+  organizationId  String   @id @map("organization_id")
+  enabled         Boolean  @default(false)
+  intervalMinutes Int      @default(40) @map("interval_minutes")
+  /// Janela de envio em minutos desde 00:00 de Brasília (480 = 08:00, 1200 = 20:00).
+  startMinute     Int      @default(480) @map("start_minute")
+  endMinute       Int      @default(1200) @map("end_minute")
+  updatedByUserId String?  @map("updated_by_user_id")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("reactivation_settings")
+}
+
+/// Cadência por corretor: quando saiu o último aviso dele. A linha também serve de trava.
+model ReactivationBrokerState {
+  brokerId       String    @id @map("broker_id")
+  organizationId String    @map("organization_id")
+  lastSentAt     DateTime? @map("last_sent_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  broker       Broker       @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("reactivation_broker_states")
+}
+
+/// Situação de cada lead na reativação. `brokerId` = quem recebeu o último aviso.
+model ReactivationItem {
+  leadId         String    @id @map("lead_id")
+  organizationId String    @map("organization_id")
+  brokerId       String    @map("broker_id")
+  lastNotifiedAt DateTime? @map("last_notified_at")
+  /// Preenchido enquanto o card está na aba do corretor.
+  pendingSince   DateTime? @map("pending_since")
+  openedAt       DateTime? @map("opened_at")
+  /// "Não voltar mais para remarketing".
+  optOutAt       DateTime? @map("opt_out_at")
+  optOutReason   String?   @map("opt_out_reason")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lead         Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  broker       Broker       @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, brokerId])
+  @@map("reactivation_items")
+}
+
+/// Histórico (alimenta o relatório). `type`: NOTIFIED | OPENED | REACTIVATED | OPTED_OUT |
+/// OPT_OUT_REVERTED.
+model ReactivationEvent {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  brokerId       String   @map("broker_id")
+  leadId         String   @map("lead_id")
+  type           String
+  metadata       Json     @default("{}")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  broker       Broker       @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+  lead         Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([leadId])
+  @@map("reactivation_events")
 }

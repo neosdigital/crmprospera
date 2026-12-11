@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { LayoutDashboard, History, User, Kanban, Radio, Briefcase } from "lucide-react";
+import { LayoutDashboard, History, User, Kanban, Radio, Briefcase, RotateCcw } from "lucide-react";
 import { brokerHasPersonalAreaSafe } from "@/lib/personal-area";
 import { auth } from "@/auth";
 import { prisma } from "@crm/db";
@@ -13,6 +13,7 @@ const ICON_SIZE = 18;
 const ITEMS = [
   { href: "/broker/dashboard", label: "Dashboard", icon: <LayoutDashboard size={ICON_SIZE} /> },
   { href: "/broker/wallet", label: "Minha Carteira", icon: <Kanban size={ICON_SIZE} /> },
+  { href: "/broker/reativacao", label: "Reativação", icon: <RotateCcw size={ICON_SIZE} /> },
   { href: "/broker/live", label: "Ao Vivo", icon: <Radio size={ICON_SIZE} /> },
   { href: "/broker/history", label: "Histórico", icon: <History size={ICON_SIZE} /> },
   { href: "/broker/profile", label: "Meu Perfil", icon: <User size={ICON_SIZE} /> },
@@ -29,7 +30,7 @@ export default async function BrokerLayout({ children }: { children: React.React
   // Área do Corretor: item extra só para quem tem o acesso liberado. Nunca lança — se a tabela
   // ainda não existir no banco, o menu fica exatamente como antes.
   const items = (await brokerHasPersonalAreaSafe(session.user.brokerId))
-    ? [...ITEMS.slice(0, 2), PERSONAL_AREA_ITEM, ...ITEMS.slice(2)]
+    ? [...ITEMS.slice(0, 3), PERSONAL_AREA_ITEM, ...ITEMS.slice(3)]
     : ITEMS;
 
   return (

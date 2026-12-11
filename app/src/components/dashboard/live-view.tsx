@@ -12,6 +12,7 @@ import { leadStatusLabel } from "@/lib/labels";
 import { SendTestLeadButton } from "@/components/leads/send-test-lead-button";
 import { formatMetaFieldText } from "@/lib/format-text";
 import { ProtectedContact } from "@/components/leads/protected-contact";
+import { formatBrasilia, todayBrasiliaISO } from "@/lib/brasilia-time";
 
 type LiveLead = {
   id: string;
@@ -24,6 +25,8 @@ type LiveLead = {
   contactProtected?: boolean;
   protectedFieldKeys?: string[];
   status: string;
+  /** Quando o lead chegou. */
+  createdAt: string;
   brokerName: string | null;
   assignedAt: string | null;
   expiresAt: string | null;
@@ -142,6 +145,13 @@ function BrokersPassedSummary({ count, names }: { count: number; names: string[]
   );
 }
 
+/** "Chegou às 14:32" (hoje) ou "Chegou 10/12 às 14:32", no horário de Brasília. */
+function arrivalLabel(createdAt: string) {
+  const date = new Date(createdAt);
+  const day = todayBrasiliaISO(date) === todayBrasiliaISO() ? "" : `${formatBrasilia(date, "dd/MM")} `;
+  return `Chegou ${day}às ${formatBrasilia(date, "HH:mm")}`;
+}
+
 function LiveCard({ lead, offsetMs }: { lead: LiveLead; offsetMs: number }) {
   const statusTone = lead.status === "ASSIGNED" ? "gold" : lead.status === "IN_PROGRESS" ? "success" : "neutral";
   const customFieldsEntries = Object.entries(lead.customFields ?? {});
@@ -198,6 +208,8 @@ function LiveCard({ lead, offsetMs }: { lead: LiveLead; offsetMs: number }) {
           {lead.status === "CONTACTED" ? "ENTRANDO EM CONTATO" : "EM ATENDIMENTO"}
         </p>
       )}
+
+      <p className="mt-3 text-right text-xs text-text-secondary">{arrivalLabel(lead.createdAt)}</p>
     </Card>
   );
 }

@@ -14,6 +14,7 @@ import {
   runAdAccountMonitor,
   syncAllBrokerMetaConnections,
   sendDuePersonalReminders,
+  sendDueReactivations,
 } from "@crm/db";
 import { runHealthcheck } from "./healthcheck";
 
@@ -124,6 +125,22 @@ cron.schedule(personalAreaCron, async () => {
     log("personal_area_fatal_error", { error: String(error) });
   } finally {
     personalAreaRunning = false;
+  }
+});
+
+// Reativação: cada corretor recebe, no intervalo definido pelo admin, um lead da própria
+// carteira para retomar contato (ver packages/db/src/reactivation.ts). Checa de minuto em minuto.
+let reactivationRunning = false;
+cron.schedule("* * * * *", async () => {
+  if (reactivationRunning) return;
+  reactivationRunning = true;
+  try {
+    const sent = await sendDueReactivations();
+    if (sent > 0) log("reactivations_sent", { count: sent });
+  } catch (error) {
+    log("reactivation_fatal_error", { error: String(error) });
+  } finally {
+    reactivationRunning = false;
   }
 });
 

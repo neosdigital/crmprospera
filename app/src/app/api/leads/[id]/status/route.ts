@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSession, jsonError, ApiError } from "@/lib/api";
 import { scopedDb } from "@/lib/tenant-db";
-import { AuditAction, LeadStatus, computeLostReturnAt, validateLostReturnPeriod } from "@crm/db";
+import {
+  AuditAction,
+  LeadStatus,
+  computeLostReturnAt,
+  validateLostReturnPeriod,
+  recordReactivationStatusChange,
+} from "@crm/db";
 
 const ALLOWED_MANUAL_STATUSES = [
   LeadStatus.IN_PROGRESS,
@@ -78,6 +84,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         },
       },
     });
+
+    // Aba Reativação: tira o card e conta para o relatório. Nunca impede a mudança de status.
+    await recordReactivationStatusChange({
+      leadId: id,
+      actorBrokerId: session.user.role === "BROKER" ? session.user.brokerId : null,
+      from: lead.status,
+      to: status,
+    }).catch((error) => console.error("[reactivation] falha ao registrar mudança de status", String(error)));
 
     return NextResponse.json({ lead: updated });
   } catch (error) {

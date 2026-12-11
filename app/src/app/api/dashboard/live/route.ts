@@ -56,6 +56,7 @@ export async function GET() {
           campaignName: lead.campaignName,
           customFields: contact.customFields,
           status: lead.status,
+          createdAt: lead.createdAt,
           brokerName: lead.currentBroker?.displayName ?? null,
           assignedAt: currentAssignment?.assignedAt ?? null,
           expiresAt: currentAssignment?.status === "ASSIGNED" ? currentAssignment.expiresAt : null,

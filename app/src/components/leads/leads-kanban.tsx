@@ -81,12 +81,12 @@ function whatsappLink(phone: string | null) {
  * Telinha de "Mudar Status": alternativa ao arrastar (que não funciona bem no celular) —
  * lista as colunas do kanban e move o lead para a escolhida.
  */
-function ChangeStatusDialog({
+export function ChangeStatusDialog({
   lead,
   onClose,
   onSelect,
 }: {
-  lead: WalletLead;
+  lead: { name: string; status: string };
   onClose: () => void;
   onSelect: (status: string) => void;
 }) {

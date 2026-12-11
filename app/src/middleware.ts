@@ -15,6 +15,7 @@ export default auth((req) => {
     nextUrl.pathname.startsWith("/kanban") ||
     nextUrl.pathname.startsWith("/live") ||
     nextUrl.pathname.startsWith("/meta-ads") ||
+    nextUrl.pathname.startsWith("/reativacao") ||
     nextUrl.pathname.startsWith("/settings");
   const isBrokerArea = nextUrl.pathname.startsWith("/broker");
   const isLoginPage = nextUrl.pathname === "/login";
@@ -45,6 +46,7 @@ export const config = {
     "/kanban/:path*",
     "/live/:path*",
     "/meta-ads/:path*",
+    "/reativacao/:path*",
     "/settings/:path*",
     "/broker/:path*",
     "/login",
