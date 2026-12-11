@@ -362,6 +362,25 @@ export async function notifyLeadAssignedToBroker(lead: { id: string; name: strin
   }
 }
 
+/** Atribuição em massa: UM aviso para o corretor, em vez de um por lead. Nunca lança; respeita o horário de silêncio. */
+export async function notifyLeadsAssignedToBroker(count: number, brokerId: string): Promise<void> {
+  if (count <= 0) return;
+  if (isQuietHours()) return;
+  if (!ensureConfigured()) return;
+  try {
+    await sendToBroker(brokerId, {
+      title: "Leads direcionados para você",
+      body: count === 1 ? "1 lead foi adicionado à sua carteira." : `${count} leads foram adicionados à sua carteira.`,
+      url: "/broker/wallet",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: `leads-bulk-${brokerId}`,
+    });
+  } catch (error) {
+    console.error("[push] falha ao notificar leads direcionados", { brokerId, error: String(error) });
+  }
+}
+
 /** Usado pelo botão "Enviar notificação de teste" (só OWNER/ADMIN) — manda só pro próprio usuário. */
 export async function sendTestPush(userId: string): Promise<{ sent: number }> {
   if (!ensureConfigured()) throw new Error("Push não configurado no servidor (faltam as chaves VAPID).");

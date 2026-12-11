@@ -82,6 +82,9 @@ export async function sendNextReactivation(organizationId: string, brokerId: str
       const config = await tx.reactivationSetting.findUnique({ where: { organizationId } });
       if (!config?.enabled || !isInReactivationWindow(config, now)) return null;
 
+      const broker = await tx.broker.findUnique({ where: { id: brokerId }, select: { status: true, isInRotation: true } });
+      if (!broker || broker.status !== "ACTIVE" || !broker.isInRotation) return null;
+
       const state = await tx.reactivationBrokerState.findUniqueOrThrow({ where: { brokerId } });
       const wait = config.intervalMinutes * 60_000 - TICK_TOLERANCE_MS;
       if (state.lastSentAt && now.getTime() - state.lastSentAt.getTime() < wait) return null;
@@ -153,7 +156,9 @@ export async function sendDueReactivations(organizationId?: string, now = new Da
     const brokers = await prisma.broker.findMany({
       where: {
         organizationId: config.organizationId,
-        status: { not: "INACTIVE" },
+        // Pausado na roleta (ou fora dela) não recebe aviso — mesma regra de quem entra na roleta.
+        status: "ACTIVE",
+        isInRotation: true,
         user: { status: "ACTIVE", pushSubscriptions: { some: {} } },
       },
       select: { id: true },

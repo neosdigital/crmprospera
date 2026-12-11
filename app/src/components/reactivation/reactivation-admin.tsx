@@ -17,6 +17,8 @@ type AdminResponse = {
     id: string;
     name: string;
     active: boolean;
+    /** Pausado na roleta: não recebe avisos. */
+    paused: boolean;
     hasDevices: boolean;
     queue: number;
     sentToday: number;
@@ -186,7 +188,12 @@ export function ReactivationAdmin() {
                   <tr key={b.id} className="border-t border-[color:var(--color-border-gold)] text-foreground">
                     <td className="px-4 py-3">
                       {b.name}
-                      {b.active && !b.hasDevices && (
+                      {b.active && b.paused && (
+                        <Badge tone="gold" className="ml-2">
+                          pausado na roleta — sem avisos
+                        </Badge>
+                      )}
+                      {b.active && !b.paused && !b.hasDevices && (
                         <Badge tone="danger" className="ml-2">
                           sem notificação ativada
                         </Badge>

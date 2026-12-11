@@ -117,6 +117,23 @@ describe("Reativação — fila por corretor", () => {
     expect(await sendNextReactivation(org.id, a.id, minutes(10))).toBe(target.id);
   });
 
+  it("corretor pausado na roleta (ou fora dela) não recebe aviso; ao voltar, recebe", async () => {
+    const { org, brokers, lead } = await setup(2);
+    const [a, b] = brokers;
+    const leadA = await lead("Do A", a.id, 10);
+    await lead("Do B", b.id, 10);
+    await prisma.broker.update({ where: { id: a.id }, data: { status: "PAUSED" } });
+    await prisma.broker.update({ where: { id: b.id }, data: { isInRotation: false } });
+
+    expect(await sendDueReactivations(org.id, NOON)).toBe(0);
+    expect(await sendNextReactivation(org.id, a.id, NOON)).toBeNull(); // mesmo chamando direto
+    expect(pushes()).toHaveLength(0);
+
+    await prisma.broker.update({ where: { id: a.id }, data: { status: "ACTIVE" } });
+    expect(await sendDueReactivations(org.id, NOON)).toBe(1);
+    expect(pushes()[0]).toMatchObject({ url: `/broker/reativacao?lead=${leadA.id}` });
+  });
+
   it("duas execuções simultâneas mandam um aviso só", async () => {
     const { org, brokers, lead } = await setup(1);
     await lead("Um", brokers[0].id, 10);

@@ -27,16 +27,18 @@ const STATUS_TONE: Record<string, "neutral" | "gold" | "success" | "danger"> = {
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string; status?: string; withNotes?: string }>;
+  searchParams: Promise<{ search?: string; status?: string; withNotes?: string; brokerId?: string }>;
 }) {
   const session = await auth();
   if (!session?.user) redirect("/login");
 
-  const { search, status, withNotes } = await searchParams;
+  const { search, status, withNotes, brokerId } = await searchParams;
   const db = scopedDb(session.user.organizationId);
 
   const where: Record<string, unknown> = {};
   if (status) where.status = status;
+  // "none" = leads sem corretor (ainda na roleta ou aguardando atribuição).
+  if (brokerId) where.currentBrokerId = brokerId === "none" ? null : brokerId;
   if (withNotes) where.AND = [{ notes: { not: null } }, { notes: { not: "" } }];
   if (search) {
     where.OR = [
@@ -101,6 +103,20 @@ export default async function LeadsPage({
             </option>
           ))}
         </select>
+        <select
+          name="brokerId"
+          defaultValue={brokerId ?? ""}
+          aria-label="Filtrar por corretor"
+          className="rounded-xl border border-[color:var(--color-border-gold)] bg-surface-2 px-4 py-2.5 text-sm text-foreground"
+        >
+          <option value="">Todos os corretores</option>
+          <option value="none">Sem corretor</option>
+          {brokers.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.displayName}
+            </option>
+          ))}
+        </select>
         <label className="flex items-center gap-2 px-1 text-sm text-text-secondary">
           <input type="checkbox" name="withNotes" value="1" defaultChecked={!!withNotes} className="h-4 w-4 accent-gold" />
           Só com observação
@@ -112,7 +128,7 @@ export default async function LeadsPage({
           Filtrar
         </button>
         <Link
-          href={`/api/leads/export${status ? `?status=${status}` : ""}`}
+          href={`/api/leads/export?${new URLSearchParams({ ...(status ? { status } : {}), ...(brokerId && brokerId !== "none" ? { brokerId } : {}) })}`}
           className="rounded-xl border border-[color:var(--color-border-gold)] px-4 py-2.5 text-sm text-foreground"
         >
           Exportar CSV
@@ -120,7 +136,7 @@ export default async function LeadsPage({
       </form>
 
       <Card className="mt-6 p-0">
-        <LeadsTable leads={rows} />
+        <LeadsTable leads={rows} brokers={brokers} />
       </Card>
     </div>
   );

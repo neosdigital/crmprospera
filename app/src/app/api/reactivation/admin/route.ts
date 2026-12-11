@@ -56,6 +56,7 @@ export async function GET(req: Request) {
         const leadsOf = (type: string) => new Set(mine.filter((e) => e.type === type).map((e) => e.leadId)).size;
         const active = broker.status !== "INACTIVE" && broker.user.status === "ACTIVE";
         return {
+          paused: broker.status === "PAUSED" || !broker.isInRotation,
           id: broker.id,
           name: broker.displayName,
           active,
