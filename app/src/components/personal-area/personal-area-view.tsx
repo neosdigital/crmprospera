@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { PersonalConnectForm } from "./personal-connect-form";
+import { PersonalFormsPicker } from "./personal-forms-picker";
 import { PersonalKanban } from "./personal-kanban";
 import { PersonalLeadDialog } from "./personal-lead-dialog";
 import {
@@ -130,6 +131,7 @@ function ConnectionCard({
               {busy === "sync" ? "Sincronizando..." : "Sincronizar agora"}
             </Button>
           )}
+          <PersonalFormsPicker connectionId={connection.id} onSaved={onChanged} />
           <Button variant="danger" onClick={disconnect} disabled={busy !== null}>
             <Unplug size={14} />
             Desconectar

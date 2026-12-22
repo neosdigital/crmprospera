@@ -737,3 +737,114 @@ export async function sendDuePersonalReminders(limit = 50, now = new Date()): Pr
   }
   return sent;
 }
+
+// ============================================================
+// Escolha dos formulários de uma conexão já salva
+// ============================================================
+
+export type ConnectionFormOption = {
+  id: string;
+  name: string;
+  /** Status na Meta (ACTIVE, ARCHIVED...). Nulo quando a Meta não listou o formulário. */
+  status: string | null;
+  /** Marcado = os leads dele chegam. */
+  selected: boolean;
+  /** Estava salvo na conexão mas a Meta não lista mais (apagado ou sem permissão). */
+  missing: boolean;
+};
+
+/**
+ * Lista SEMPRE do zero na Meta os formulários da Página da conexão (com o acesso já guardado,
+ * sem pedir token de novo) e marca os que estão recebendo leads. Se a Meta falhar, devolve só os
+ * que já estavam salvos e o motivo em `listError`.
+ */
+export async function listConnectionForms(connectionId: string) {
+  const connection = await prisma.brokerMetaConnection.findUniqueOrThrow({
+    where: { id: connectionId },
+    include: { forms: true },
+  });
+  const saved = new Map(connection.forms.map((f) => [f.formId, f]));
+
+  let listed: InspectedForm[] = [];
+  let listError: string | null = null;
+  try {
+    listed = await listForms(connection.pageId, decryptSecret(connection.accessTokenEncrypted));
+  } catch (error) {
+    listError = friendlyMetaError(error);
+  }
+
+  const forms: ConnectionFormOption[] = listed.map((f) => ({
+    id: f.id,
+    name: f.name,
+    status: f.status ?? null,
+    selected: saved.get(f.id)?.isActive ?? false,
+    missing: false,
+  }));
+  const listedIds = new Set(listed.map((f) => f.id));
+  for (const f of connection.forms) {
+    if (!f.isActive || listedIds.has(f.formId)) continue;
+    forms.push({ id: f.formId, name: f.formName ?? f.formId, status: null, selected: true, missing: listError === null });
+  }
+  return { forms, listError };
+}
+
+/**
+ * Define quais formulários da conexão recebem leads. Os marcados passam a receber; os
+ * desmarcados deixam de receber (nada é apagado). Formulário que acabou de ser marcado só
+ * traz leads NOVOS, a partir deste momento — o histórico dele não é importado. Quem já estava
+ * marcado não é mexido (o ponto de leitura continua de onde estava).
+ */
+export async function updateConnectionForms(connectionId: string, rawFormIds: string[]) {
+  const formIds = [...new Set(rawFormIds.map((f) => f.trim()).filter(Boolean))];
+  if (formIds.length === 0) {
+    throw new PersonalAreaError(422, "Marque pelo menos um formulário. Para parar de receber leads, desconecte a integração.");
+  }
+
+  const connection = await prisma.brokerMetaConnection.findUniqueOrThrow({
+    where: { id: connectionId },
+    include: { forms: true },
+  });
+  if (!connection.isActive) throw new PersonalAreaError(409, "Esta integração está desconectada.");
+  const token = decryptSecret(connection.accessTokenEncrypted);
+  const saved = new Map(connection.forms.map((f) => [f.formId, f]));
+  const added = formIds.filter((id) => !saved.get(id)?.isActive);
+
+  let listed: InspectedForm[] = [];
+  try {
+    listed = await listForms(connection.pageId, token);
+  } catch {
+    // Sem permissão para listar: cada formulário novo ainda é validado pelo id logo abaixo.
+  }
+
+  const names = new Map<string, string | null>();
+  for (const formId of added) {
+    try {
+      await graphGet(`/${formId}/leads`, token, { fields: "id", limit: "1" });
+    } catch (error) {
+      throw new PersonalAreaError(
+        422,
+        `Não foi possível ler os leads do formulário ${formId}: ${friendlyMetaError(error)} ` +
+          "Confira se o ID é do formulário (não do anúncio) e se ele é desta Página."
+      );
+    }
+    names.set(formId, listed.find((f) => f.id === formId)?.name ?? saved.get(formId)?.formName ?? null);
+  }
+
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.brokerMetaForm.updateMany({
+      where: { connectionId, isActive: true, formId: { notIn: formIds } },
+      data: { isActive: false },
+    });
+    for (const formId of added) {
+      await tx.brokerMetaForm.upsert({
+        where: { connectionId_formId: { connectionId, formId } },
+        create: { organizationId: connection.organizationId, connectionId, formId, formName: names.get(formId), syncCursor: now },
+        update: { isActive: true, formName: names.get(formId) ?? undefined, syncCursor: now },
+      });
+    }
+  });
+
+  log("forms_updated", { connectionId, active: formIds.length, added: added.length });
+  return { active: formIds.length, added: added.length };
+}
